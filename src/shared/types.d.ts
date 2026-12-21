@@ -388,7 +388,7 @@ interface IAppConfig {
   delayTestUrl?: string
   delayTestTimeout?: number
   networkLatencyTargets?: INetworkLatencyTarget[]
-  networkIPProvider?: 'ip.sb' | 'ipwho.is' | 'ipapi.is' | 'internetdata' | 'ip2location'
+  networkIPProvider?: 'ip.sb' | 'ipwho.is' | 'ipapi.is' | 'internetdata' | 'ip2location' | 'ippure'
   networkInfoCardOrder?: NetworkInfoCardKey[]
   subscriptionTimeout?: number
   yamlMaxAliasCount?: number

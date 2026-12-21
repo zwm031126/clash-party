@@ -1,0 +1,71 @@
+name: IPPure Windows preview
+
+on:
+  pull_request:
+    branches: [smart_core]
+    paths:
+      - 'src/shared/ip-risk*'
+      - 'src/main/utils/ip-info*'
+      - 'src/main/utils/ipc.ts'
+      - 'src/renderer/src/components/network/network-ip.tsx'
+      - 'src/renderer/src/locales/**'
+      - 'src/shared/types.d.ts'
+      - '.github/workflows/ippure-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ippure-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-preview:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Validate
+        run: |
+          pnpm run review
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm exec vitest run src/shared/ip-risk.test.ts src/main/utils/ip-info.test.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prepare Windows resources
+        run: |
+          pnpm run ensure:electron
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/prepare.mjs --x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm exec electron-builder install-app-deps
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build preview archive
+        run: |
+          pnpm exec electron-vite build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm exec electron-builder --win 7z --x64 --publish never --config.artifactName='clash-party-ippure-preview-${version}-${arch}.${ext}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Mark preview as portable
+        run: |
+          New-Item -Path PORTABLE -ItemType File
+          Get-ChildItem dist/clash-party-ippure-preview-*.7z | ForEach-Object {
+            7z a $_.FullName PORTABLE
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Upload Windows preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: clash-party-ippure-windows-x64-preview
+          path: dist/clash-party-ippure-preview-*.7z
+          if-no-files-found: error
+          retention-days: 14
