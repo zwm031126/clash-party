@@ -25,6 +25,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
+      - name: Force LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
