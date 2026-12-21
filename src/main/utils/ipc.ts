@@ -174,6 +174,7 @@ import {
 } from '../local/service'
 import { getImageDataURL } from './image'
 import { get as httpGet } from './chromeRequest'
+import { fetchIPInfo } from './ip-info'
 import { getAppInfo } from './app-info'
 import { logDir, rulePath } from './dirs'
 import { installMihomoCore, getGitHubTags, clearVersionCache } from './github'
@@ -247,11 +248,6 @@ async function getSmartOverrideContent(): Promise<string | null> {
   } catch {
     return null
   }
-}
-
-async function fetchIPInfo(url: string): Promise<unknown> {
-  const res = await httpGet<unknown>(url, { timeout: 10000, responseType: 'json' })
-  return res.data
 }
 
 async function measureLatency(url: string): Promise<number | null> {

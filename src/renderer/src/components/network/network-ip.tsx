@@ -11,8 +11,9 @@ import { IoMdGlobe } from 'react-icons/io'
 import { useTranslation } from 'react-i18next'
 import { fetchIPInfo } from '@renderer/utils/ipc'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
+import { IPPURE_ENDPOINT, parseIPPure } from '../../../../shared/ip-risk'
 
-type IPProvider = 'ip.sb' | 'ipwho.is' | 'ipapi.is' | 'internetdata' | 'ip2location'
+type IPProvider = NonNullable<IAppConfig['networkIPProvider']>
 
 interface IPInfo {
   ip: string
@@ -28,6 +29,8 @@ interface IPInfo {
   timezone?: string
   latitude?: number
   longitude?: number
+  fraudScore?: number
+  isResidential?: boolean
 }
 
 const IP_ENDPOINTS: Record<IPProvider, string> = {
@@ -35,7 +38,8 @@ const IP_ENDPOINTS: Record<IPProvider, string> = {
   'ipwho.is': 'https://ipwho.is/',
   'ipapi.is': 'https://api.ipapi.is/',
   internetdata: 'https://api.internetdata.io/myip',
-  ip2location: 'https://api.ip2location.io/'
+  ip2location: 'https://api.ip2location.io/',
+  ippure: IPPURE_ENDPOINT
 }
 
 const CountryFlag: React.FC<{ code?: string; className?: string }> = ({ code, className }) => {
@@ -49,6 +53,7 @@ const CountryFlag: React.FC<{ code?: string; className?: string }> = ({ code, cl
 }
 
 function parseProvider(provider: IPProvider, data: Record<string, unknown>): IPInfo {
+  if (provider === 'ippure') return parseIPPure(data)
   if (provider === 'ip.sb') {
     return {
       ip: data.ip as string,
@@ -133,7 +138,8 @@ const providers: { value: IPProvider; label: string }[] = [
   { value: 'ipwho.is', label: 'ipwho.is' },
   { value: 'ipapi.is', label: 'ipapi.is' },
   { value: 'internetdata', label: 'InternetData' },
-  { value: 'ip2location', label: 'IP2Location.io' }
+  { value: 'ip2location', label: 'IP2Location.io' },
+  { value: 'ippure', label: 'IPPure' }
 ]
 
 interface InfoRowProps {
@@ -160,7 +166,9 @@ const NetworkIPCard: React.FC = () => {
     (appConfig?.networkIPProvider as IPProvider) ?? 'ip.sb'
   )
   const fetchIdRef = useRef(0)
+  const initializedRef = useRef(false)
   const [ipInfo, setIpInfo] = useState<IPInfo | null>(null)
+  const [checkedAt, setCheckedAt] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -172,10 +180,14 @@ const NetworkIPCard: React.FC = () => {
       const currentFetchId = ++fetchIdRef.current
       setLoading(true)
       setError(null)
+      setIpInfo(null)
+      setCheckedAt(null)
+      setCopied(false)
       try {
         const data = await fetchIPInfo(IP_ENDPOINTS[target])
         if (currentFetchId !== fetchIdRef.current) return
         setIpInfo(parseProvider(target, data as Record<string, unknown>))
+        setCheckedAt(new Date().toLocaleString())
       } catch (e) {
         if (currentFetchId !== fetchIdRef.current) return
         setError(e instanceof Error ? e.message : t('network.fetchFailed'))
@@ -190,8 +202,20 @@ const NetworkIPCard: React.FC = () => {
   )
 
   useEffect(() => {
-    fetchIP()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!appConfig || initializedRef.current) return
+    initializedRef.current = true
+    const savedProvider = (appConfig.networkIPProvider as IPProvider) ?? 'ip.sb'
+    setProvider(savedProvider)
+    if (savedProvider !== 'ippure') {
+      fetchIP(savedProvider)
+    }
+  }, [appConfig, fetchIP])
+
+  useEffect(() => {
+    const requestId = fetchIdRef
+    return () => {
+      requestId.current++
+    }
   }, [])
 
   const handleCopy = useCallback(() => {
@@ -219,6 +243,7 @@ const NetworkIPCard: React.FC = () => {
             onSelectionChange={(keys) => {
               const val = Array.from(keys)[0] as IPProvider
               if (val) {
+                initializedRef.current = true
                 setProvider(val)
                 patchAppConfig({ networkIPProvider: val })
                 fetchIP(val)
@@ -234,13 +259,21 @@ const NetworkIPCard: React.FC = () => {
             isIconOnly
             variant="light"
             isLoading={loading}
-            onPress={() => fetchIP()}
+            aria-label={t('network.refreshIP')}
+            onPress={() => {
+              initializedRef.current = true
+              fetchIP()
+            }}
             className="h-7 w-7 min-w-0"
           >
             <IoRefresh size={16} />
           </Button>
         </div>
       </div>
+
+      {provider === 'ippure' && (
+        <p className="mb-3 text-xs text-foreground/60">{t('network.risk.routeHint')}</p>
+      )}
 
       {/* 加载中 */}
       {loading && !ipInfo && (
@@ -309,6 +342,30 @@ const NetworkIPCard: React.FC = () => {
           {ipInfo.asn != null && <InfoRow label="ASN" value={`AS${ipInfo.asn}`} mono />}
           {ipInfo.org && <InfoRow label={t('network.organization')} value={ipInfo.org} />}
           {ipInfo.isp && <InfoRow label="ISP" value={ipInfo.isp} />}
+
+          {provider === 'ippure' && (
+            <>
+              <InfoRow
+                label={t('network.risk.score')}
+                value={
+                  ipInfo.fraudScore !== undefined
+                    ? `${ipInfo.fraudScore} / 100`
+                    : t('network.noData')
+                }
+              />
+              <InfoRow
+                label={t('network.risk.residential')}
+                value={
+                  ipInfo.isResidential === undefined
+                    ? t('network.noData')
+                    : t(ipInfo.isResidential ? 'network.risk.yes' : 'network.risk.no')
+                }
+              />
+              <InfoRow label={t('network.dataSource')} value="IPPure" />
+              {checkedAt && <InfoRow label={t('network.risk.checkedAt')} value={checkedAt} />}
+              <p className="text-xs text-foreground/60">{t('network.risk.note')}</p>
+            </>
+          )}
 
           {(ipInfo.isProxy !== undefined || ipInfo.isVPN !== undefined) && (
             <div className="flex items-center justify-between gap-3">
