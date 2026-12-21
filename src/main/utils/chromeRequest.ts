@@ -107,12 +107,19 @@ export async function request<T = unknown>(
         let redirectCount = 0
 
         req.on('redirect', () => {
+          if (!followRedirect) {
+            cleanup()
+            if (timeoutId) clearTimeout(timeoutId)
+            reject(new Error('Redirects are disabled'))
+            req.abort()
+            return
+          }
           redirectCount++
           if (redirectCount > maxRedirects) {
-            req.abort()
             cleanup()
             if (timeoutId) clearTimeout(timeoutId)
             reject(new Error(`Too many redirects (>${maxRedirects})`))
+            req.abort()
           }
         })
 
@@ -146,9 +153,19 @@ export async function request<T = unknown>(
 
             try {
               switch (responseType) {
-                case 'json':
-                  data = JSON.parse(buffer.toString('utf-8'))
+                case 'json': {
+                  const text = buffer.toString('utf-8')
+                  try {
+                    data = JSON.parse(text)
+                  } catch (parseError: unknown) {
+                    if (statusCode < 200 || statusCode >= 300) {
+                      data = text
+                    } else {
+                      throw parseError
+                    }
+                  }
                   break
+                }
                 case 'arraybuffer':
                   data = buffer
                   break

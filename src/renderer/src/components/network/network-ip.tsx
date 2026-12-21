@@ -166,6 +166,7 @@ const NetworkIPCard: React.FC = () => {
     (appConfig?.networkIPProvider as IPProvider) ?? 'ip.sb'
   )
   const fetchIdRef = useRef(0)
+  const initializedRef = useRef(false)
   const [ipInfo, setIpInfo] = useState<IPInfo | null>(null)
   const [checkedAt, setCheckedAt] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -201,12 +202,20 @@ const NetworkIPCard: React.FC = () => {
   )
 
   useEffect(() => {
+    if (!appConfig || initializedRef.current) return
+    initializedRef.current = true
+    const savedProvider = (appConfig.networkIPProvider as IPProvider) ?? 'ip.sb'
+    setProvider(savedProvider)
+    if (savedProvider !== 'ippure') {
+      fetchIP(savedProvider)
+    }
+  }, [appConfig, fetchIP])
+
+  useEffect(() => {
     const requestId = fetchIdRef
-    if (provider !== 'ippure') fetchIP()
     return () => {
       requestId.current++
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const handleCopy = useCallback(() => {
@@ -234,6 +243,7 @@ const NetworkIPCard: React.FC = () => {
             onSelectionChange={(keys) => {
               const val = Array.from(keys)[0] as IPProvider
               if (val) {
+                initializedRef.current = true
                 setProvider(val)
                 patchAppConfig({ networkIPProvider: val })
                 fetchIP(val)
@@ -250,7 +260,10 @@ const NetworkIPCard: React.FC = () => {
             variant="light"
             isLoading={loading}
             aria-label={t('network.refreshIP')}
-            onPress={() => fetchIP()}
+            onPress={() => {
+              initializedRef.current = true
+              fetchIP()
+            }}
             className="h-7 w-7 min-w-0"
           >
             <IoRefresh size={16} />
