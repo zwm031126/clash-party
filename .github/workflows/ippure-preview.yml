@@ -56,7 +56,7 @@ jobs:
         run: |
           pnpm exec electron-vite build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          pnpm exec electron-builder --win 7z --x64 --publish never --config.artifactName='clash-party-ippure-preview-${version}-${arch}.${ext}'
+          pnpm exec electron-builder --win 7z --x64 --publish never --config.win.artifactName='clash-party-ippure-preview-${version}-${arch}.${ext}'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Mark preview as portable
         run: |
